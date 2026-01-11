@@ -1,0 +1,18 @@
+# Terraform state
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Terraform directory
+.terraform/
+
+# Variable files with secrets
+*.tfvars
+!*.tfvars.example
+
+# Lock file (optional)
+# .terraform.lock.hcl
+
+# Crash logs
+crash.log
+crash.*.log

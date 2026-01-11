@@ -1,0 +1,139 @@
+# Rhizome - Local NebulaGraph Development Cluster
+#
+# Usage:
+#   docker compose up -d
+#   docker compose --profile console up  # Interactive console
+#
+# Connect:
+#   nebula-console -addr localhost -port 9669 -u root -p nebula
+
+services:
+  metad:
+    image: vesoft/nebula-metad:v3.6.0
+    container_name: rhizome-metad
+    restart: unless-stopped
+    environment:
+      USER: root
+      TZ: UTC
+    command:
+      - --meta_server_addrs=metad:9559
+      - --local_ip=metad
+      - --ws_ip=metad
+      - --port=9559
+      - --ws_http_port=19559
+      - --data_path=/data/meta
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=0
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://metad:19559/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    volumes:
+      - rhizome_meta_data:/data/meta
+      - rhizome_meta_logs:/logs
+    networks:
+      - rhizome_net
+
+  storaged:
+    image: vesoft/nebula-storaged:v3.6.0
+    container_name: rhizome-storaged
+    restart: unless-stopped
+    environment:
+      USER: root
+      TZ: UTC
+    command:
+      - --meta_server_addrs=metad:9559
+      - --local_ip=storaged
+      - --ws_ip=storaged
+      - --port=9779
+      - --ws_http_port=19779
+      - --data_path=/data/storage
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=0
+    depends_on:
+      metad:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://storaged:19779/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    volumes:
+      - rhizome_storage_data:/data/storage
+      - rhizome_storage_logs:/logs
+    networks:
+      - rhizome_net
+
+  graphd:
+    image: vesoft/nebula-graphd:v3.6.0
+    container_name: rhizome-graphd
+    restart: unless-stopped
+    environment:
+      USER: root
+      TZ: UTC
+    command:
+      - --meta_server_addrs=metad:9559
+      - --local_ip=graphd
+      - --ws_ip=graphd
+      - --port=9669
+      - --ws_http_port=19669
+      - --log_dir=/logs
+      - --v=0
+      - --minloglevel=0
+    depends_on:
+      storaged:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://graphd:19669/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    ports:
+      - "9669:9669"   # Client connections
+      - "19669:19669" # HTTP status
+    volumes:
+      - rhizome_graph_logs:/logs
+    networks:
+      - rhizome_net
+
+  console:
+    image: vesoft/nebula-console:v3.6.0
+    container_name: rhizome-console
+    entrypoint: ""
+    command:
+      - /bin/sh
+      - -c
+      - |
+        sleep 5
+        nebula-console -addr graphd -port 9669 -u root -p nebula
+    depends_on:
+      graphd:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
+    networks:
+      - rhizome_net
+    profiles:
+      - console
+
+networks:
+  rhizome_net:
+    driver: bridge
+
+volumes:
+  rhizome_meta_data:
+    name: rhizome_meta_data
+  rhizome_meta_logs:
+    name: rhizome_meta_logs
+  rhizome_storage_data:
+    name: rhizome_storage_data
+  rhizome_storage_logs:
+    name: rhizome_storage_logs
+  rhizome_graph_logs:
+    name: rhizome_graph_logs

@@ -1,0 +1,22 @@
+# Rhizome Terraform Variables
+# Copy to terraform.tfvars and customize
+
+project_id  = "toxindex"
+region      = "us-central1"
+zone        = "us-central1-a"
+environment = "prod"
+
+# NebulaGraph
+nebula_machine_type = "e2-standard-4"
+nebula_disk_size_gb = 100
+nebula_version      = "v3.6.0"
+
+# Network
+network_name = "rhizome-network"
+subnet_cidr  = "10.10.0.0/24"
+
+# Allowed IPs for external graphd access (CIDR notation)
+# Leave empty for internal-only access
+allowed_ips = [
+  # "YOUR_IP/32",
+]

@@ -1,0 +1,263 @@
+-- Rhizome Knowledge Graph Schema
+-- NebulaGraph nGQL schema definition
+--
+-- Usage:
+--   nebula-console -addr localhost -port 9669 -u root -p nebula -f schema/init.ngql
+
+-- Create graph space
+CREATE SPACE IF NOT EXISTS rhizome (
+  partition_num = 10,
+  replica_factor = 1,
+  vid_type = FIXED_STRING(64)
+);
+
+-- Wait for space to be ready
+:sleep 10;
+
+USE rhizome;
+
+-- ============================================================================
+-- Node (Tag) Definitions
+-- ============================================================================
+
+-- Chemical entities (unified by InChIKey)
+CREATE TAG IF NOT EXISTS Chemical (
+  name string,
+  inchikey string,
+  cas string,
+  dsstox_id string,
+  pubchem_cid int,
+  smiles string,
+  molecular_weight double,
+  synonyms string,  -- JSON array
+  created_at datetime,
+  source string
+);
+
+-- Molecular targets (receptors, enzymes, genes)
+CREATE TAG IF NOT EXISTS Target (
+  name string,
+  uniprot_id string,
+  gene_symbol string,
+  target_type string,  -- receptor, enzyme, transporter, etc.
+  modality string,     -- E, A, T, S (EATS)
+  created_at datetime,
+  source string
+);
+
+-- Biological pathways
+CREATE TAG IF NOT EXISTS Pathway (
+  name string,
+  kegg_id string,
+  reactome_id string,
+  source_db string,
+  modality string,
+  created_at datetime
+);
+
+-- Toxicological endpoints
+CREATE TAG IF NOT EXISTS Endpoint (
+  name string,
+  category string,     -- hepatotoxicity, cardiotoxicity, etc.
+  oecd_level int,      -- OECD conceptual framework level
+  modality string,
+  standard_assays string,  -- JSON array
+  created_at datetime
+);
+
+-- Scientific studies
+CREATE TAG IF NOT EXISTS Study (
+  title string,
+  doi string,
+  pmid string,
+  authors string,      -- JSON array
+  year int,
+  journal string,
+  study_type string,   -- in_vivo, in_vitro, in_silico, epidemiological
+  species string,
+  guideline string,
+  is_glp bool,
+  reliability_score double,
+  created_at datetime
+);
+
+-- Extracted claims with provenance
+CREATE TAG IF NOT EXISTS Claim (
+  text string,
+  chemical_name string,
+  target_name string,
+  predicate string,
+  effect_direction string,  -- increase, decrease, no_change
+  modality string,
+  species string,
+  dose_value double,
+  dose_unit string,
+  duration string,
+  route string,
+  extraction_confidence double,
+  internal_validity double,
+  external_validity double,
+  consistency_score double,
+  human_verified bool,
+  document_id string,
+  text_span_start int,
+  text_span_end int,
+  created_at datetime,
+  source string
+);
+
+-- QSAR predictions
+CREATE TAG IF NOT EXISTS Prediction (
+  model string,
+  endpoint string,
+  value double,
+  unit string,
+  confidence double,
+  applicability_domain bool,
+  created_at datetime,
+  source string
+);
+
+-- ============================================================================
+-- Edge Definitions
+-- ============================================================================
+
+-- Chemical-Target interactions
+CREATE EDGE IF NOT EXISTS BINDS_TO (
+  affinity double,
+  affinity_unit string,
+  assay_type string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS INHIBITS (
+  ic50 double,
+  ic50_unit string,
+  assay_type string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS ACTIVATES (
+  ec50 double,
+  ec50_unit string,
+  assay_type string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS MODULATES (
+  effect_type string,
+  source string,
+  created_at datetime
+);
+
+-- Chemical-Endpoint associations
+CREATE EDGE IF NOT EXISTS CAUSES (
+  confidence double,
+  evidence_level string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS ASSOCIATED_WITH (
+  confidence double,
+  source string,
+  created_at datetime
+);
+
+-- Claim relationships
+CREATE EDGE IF NOT EXISTS SUPPORTS (
+  confidence double,
+  rationale string,
+  same_chemical bool,
+  same_endpoint bool,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS CONFLICTS_WITH (
+  confidence double,
+  rationale string,
+  same_chemical bool,
+  same_endpoint bool,
+  overlapping_dose bool,
+  created_at datetime
+);
+
+-- Provenance edges
+CREATE EDGE IF NOT EXISTS EXTRACTED_FROM (
+  extraction_method string,
+  extraction_model string,
+  extraction_timestamp datetime
+);
+
+CREATE EDGE IF NOT EXISTS SUBJECT_OF (
+  role string,  -- subject, context
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS TARGETS (
+  created_at datetime
+);
+
+-- Prediction edges
+CREATE EDGE IF NOT EXISTS PREDICTED_FOR (
+  created_at datetime
+);
+
+-- Chemical relationships
+CREATE EDGE IF NOT EXISTS METABOLITE_OF (
+  enzyme string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS ANALOG_OF (
+  similarity double,
+  fingerprint_type string,
+  created_at datetime
+);
+
+-- Pathway relationships
+CREATE EDGE IF NOT EXISTS IN_PATHWAY (
+  role string,
+  source string,
+  created_at datetime
+);
+
+CREATE EDGE IF NOT EXISTS DOWNSTREAM_OF (
+  source string,
+  created_at datetime
+);
+
+-- ============================================================================
+-- Indexes for common queries
+-- ============================================================================
+
+CREATE TAG INDEX IF NOT EXISTS idx_chemical_inchikey ON Chemical(inchikey(64));
+CREATE TAG INDEX IF NOT EXISTS idx_chemical_cas ON Chemical(cas(20));
+CREATE TAG INDEX IF NOT EXISTS idx_chemical_name ON Chemical(name(100));
+CREATE TAG INDEX IF NOT EXISTS idx_chemical_dsstox ON Chemical(dsstox_id(20));
+
+CREATE TAG INDEX IF NOT EXISTS idx_target_uniprot ON Target(uniprot_id(20));
+CREATE TAG INDEX IF NOT EXISTS idx_target_gene ON Target(gene_symbol(20));
+
+CREATE TAG INDEX IF NOT EXISTS idx_study_pmid ON Study(pmid(20));
+CREATE TAG INDEX IF NOT EXISTS idx_study_doi ON Study(doi(100));
+
+CREATE TAG INDEX IF NOT EXISTS idx_claim_chemical ON Claim(chemical_name(100));
+CREATE TAG INDEX IF NOT EXISTS idx_claim_confidence ON Claim(extraction_confidence);
+
+CREATE TAG INDEX IF NOT EXISTS idx_endpoint_category ON Endpoint(category(50));
+
+-- Rebuild indexes
+REBUILD TAG INDEX idx_chemical_inchikey, idx_chemical_cas, idx_chemical_name;
+REBUILD TAG INDEX idx_target_uniprot, idx_target_gene;
+REBUILD TAG INDEX idx_study_pmid, idx_study_doi;
+REBUILD TAG INDEX idx_claim_chemical, idx_claim_confidence;
+REBUILD TAG INDEX idx_endpoint_category;
+
+-- Show schema
+SHOW TAGS;
+SHOW EDGES;
